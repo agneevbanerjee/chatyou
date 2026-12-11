@@ -14,6 +14,7 @@ export default function Chat() {
   const [contacts, setContacts] = useState([]);
   const [currentChat, setCurrentChat] = useState(undefined);
   const [currentUser, setCurrentUser] = useState(undefined);
+  const [onlineUsers, setOnlineUsers] = useState([]);
   useEffect(() => {
     const checkUser = async () => {
       if (!localStorage.getItem(process.env.REACT_APP_LOCALHOST_KEY)) {
@@ -30,8 +31,15 @@ export default function Chat() {
   }, [navigate]);
   useEffect(() => {
     if (currentUser) {
-      socket.current = io(host || undefined);
-      socket.current.emit("add-user", currentUser._id);
+      const currentSocket = io(host || undefined);
+      socket.current = currentSocket;
+      currentSocket.emit("add-user", currentUser._id);
+      currentSocket.on("online-users", (users) => {
+        setOnlineUsers(users);
+      });
+      return () => {
+        currentSocket.disconnect();
+      };
     }
   }, [currentUser]);
 
@@ -54,12 +62,22 @@ export default function Chat() {
   return (
     <>
       <Container>
-        <div className="container">
-          <Contacts contacts={contacts} changeChat={handleChatChange} />
+        <div className={`container ${currentChat ? "chat-open" : ""}`}>
+          <Contacts
+            contacts={contacts}
+            changeChat={handleChatChange}
+            onlineUsers={onlineUsers}
+            selectedChatId={currentChat?._id}
+          />
           {currentChat === undefined ? (
             <Welcome />
           ) : (
-            <ChatContainer currentChat={currentChat} socket={socket} />
+            <ChatContainer
+              currentChat={currentChat}
+              socket={socket}
+              onlineUsers={onlineUsers}
+              onBack={() => setCurrentChat(undefined)}
+            />
           )}
         </div>
       </Container>
@@ -88,6 +106,22 @@ const Container = styled.div`
     grid-template-columns: minmax(250px, 28%) 1fr;
     @media screen and (min-width: 720px) and (max-width: 1080px) {
       grid-template-columns: minmax(230px, 35%) 1fr;
+    }
+    @media screen and (max-width: 719px) {
+      height: 100vh;
+      width: 100vw;
+      border-radius: 0;
+      border: none;
+      grid-template-columns: 1fr;
+      & > :nth-child(2) {
+        display: none;
+      }
+      &.chat-open > :nth-child(1) {
+        display: none;
+      }
+      &.chat-open > :nth-child(2) {
+        display: grid;
+      }
     }
   }
 `;

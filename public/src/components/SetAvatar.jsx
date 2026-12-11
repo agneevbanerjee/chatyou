@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useCallback } from "react";
 import styled from "styled-components";
 import axios from "axios";
 import { Buffer } from "buffer";
@@ -7,18 +7,20 @@ import { ToastContainer, toast } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 import { useNavigate } from "react-router-dom";
 import { setAvatarRoute, avatarProxyRoute } from "../utils/APIRoutes";
+
+const toastOptions = {
+  position: "bottom-right",
+  autoClose: 8000,
+  pauseOnHover: true,
+  draggable: true,
+  theme: "dark",
+};
+
 export default function SetAvatar() {
   const navigate = useNavigate();
   const [avatars, setAvatars] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [selectedAvatar, setSelectedAvatar] = useState(undefined);
-  const toastOptions = {
-    position: "bottom-right",
-    autoClose: 8000,
-    pauseOnHover: true,
-    draggable: true,
-    theme: "dark",
-  };
 
   useEffect(() => {
     if (!localStorage.getItem(process.env.REACT_APP_LOCALHOST_KEY))
@@ -51,8 +53,10 @@ export default function SetAvatar() {
     }
   };
 
-  useEffect(() => {
-    const fetchAvatars = async () => {
+  const fetchAvatars = useCallback(async () => {
+    setIsLoading(true);
+    setSelectedAvatar(undefined);
+    try {
       const data = [];
       for (let i = 0; i < 4; i++) {
         const image = await axios.get(
@@ -62,10 +66,16 @@ export default function SetAvatar() {
         data.push(buffer.toString("base64"));
       }
       setAvatars(data);
+    } catch (err) {
+      toast.error("Failed to load avatars. Please try refreshing.", toastOptions);
+    } finally {
       setIsLoading(false);
-    };
-    fetchAvatars();
+    }
   }, []);
+
+  useEffect(() => {
+    fetchAvatars();
+  }, [fetchAvatars]);
   return (
     <>
       {isLoading ? (
@@ -95,9 +105,14 @@ export default function SetAvatar() {
               );
             })}
           </div>
-          <button onClick={setProfilePicture} className="submit-btn">
-            Set as Profile Picture
-          </button>
+          <div className="actions">
+            <button onClick={fetchAvatars} className="refresh-btn" type="button">
+              Refresh Avatars
+            </button>
+            <button onClick={setProfilePicture} className="submit-btn">
+              Set as Profile Picture
+            </button>
+          </div>
           <ToastContainer />
         </Container>
       )}
@@ -144,6 +159,27 @@ const Container = styled.div`
     }
     .selected {
       border: 0.4rem solid #4e0eff;
+    }
+  }
+  .actions {
+    display: flex;
+    gap: 1rem;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .refresh-btn {
+    background-color: transparent;
+    color: #ebe7ff;
+    padding: 1rem 1.5rem;
+    border: 1px solid #9a86f3;
+    font-weight: bold;
+    cursor: pointer;
+    border-radius: 0.4rem;
+    font-size: 1rem;
+    text-transform: uppercase;
+    transition: background-color 0.2s ease;
+    &:hover {
+      background-color: #ffffff18;
     }
   }
   .submit-btn {

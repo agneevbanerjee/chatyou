@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import axios from "axios";
 import styled from "styled-components";
 import { useNavigate, Link } from "react-router-dom";
+import { BiShow, BiHide } from "react-icons/bi";
 import Logo from "../assets/logo.svg";
 import { ToastContainer, toast } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
@@ -10,6 +11,8 @@ import { loginRoute } from "../utils/APIRoutes";
 export default function Login() {
   const navigate = useNavigate();
   const [values, setValues] = useState({ username: "", password: "" });
+  const [showPassword, setShowPassword] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const toastOptions = {
     position: "bottom-right",
     autoClose: 8000,
@@ -29,11 +32,8 @@ export default function Login() {
 
   const validateForm = () => {
     const { username, password } = values;
-    if (username === "") {
-      toast.error("Email and Password is required.", toastOptions);
-      return false;
-    } else if (password === "") {
-      toast.error("Email and Password is required.", toastOptions);
+    if (username.trim() === "" || password === "") {
+      toast.error("Username and Password is required.", toastOptions);
       return false;
     }
     return true;
@@ -42,6 +42,7 @@ export default function Login() {
   const handleSubmit = async (event) => {
     event.preventDefault();
     if (validateForm()) {
+      setIsSubmitting(true);
       try {
         const { username, password } = values;
         const { data } = await axios.post(loginRoute, {
@@ -61,9 +62,12 @@ export default function Login() {
         }
       } catch (err) {
         toast.error(
-          "Unable to connect to server. Please ensure the backend is running.",
+          err?.response?.data?.msg ||
+            "Unable to connect to server. Please ensure the backend is running.",
           toastOptions
         );
+      } finally {
+        setIsSubmitting(false);
       }
     }
   };
@@ -83,13 +87,25 @@ export default function Login() {
             onChange={(e) => handleChange(e)}
             min="3"
           />
-          <input
-            type="password"
-            placeholder="Password"
-            name="password"
-            onChange={(e) => handleChange(e)}
-          />
-          <button type="submit">Log In</button>
+          <div className="password-field">
+            <input
+              type={showPassword ? "text" : "password"}
+              placeholder="Password"
+              name="password"
+              onChange={(e) => handleChange(e)}
+            />
+            <button
+              type="button"
+              className="toggle-password"
+              onClick={() => setShowPassword((prev) => !prev)}
+              aria-label={showPassword ? "Hide password" : "Show password"}
+            >
+              {showPassword ? <BiHide /> : <BiShow />}
+            </button>
+          </div>
+          <button type="submit" disabled={isSubmitting}>
+            {isSubmitting ? "Logging in..." : "Log In"}
+          </button>
           <span>
             Don't have an account ? <Link to="/register">Create One.</Link>
           </span>
@@ -147,7 +163,30 @@ const FormContainer = styled.div`
       outline: none;
     }
   }
-  button {
+  .password-field {
+    position: relative;
+    display: flex;
+    align-items: center;
+    input {
+      padding-right: 3rem;
+    }
+    .toggle-password {
+      position: absolute;
+      right: 0.75rem;
+      background: transparent;
+      border: none;
+      padding: 0.25rem;
+      color: #9a86f3;
+      display: flex;
+      align-items: center;
+      font-size: 1.25rem;
+      &:hover {
+        background: transparent;
+        color: #ebe7ff;
+      }
+    }
+  }
+  button[type="submit"] {
     background-color: #4e0eff;
     color: white;
     padding: 1rem 2rem;
@@ -157,9 +196,13 @@ const FormContainer = styled.div`
     border-radius: 0.4rem;
     font-size: 1rem;
     text-transform: uppercase;
-    transition: background-color 0.2s ease;
-    &:hover {
+    transition: background-color 0.2s ease, opacity 0.2s ease;
+    &:hover:not(:disabled) {
       background-color: #6c47ff;
+    }
+    &:disabled {
+      opacity: 0.65;
+      cursor: not-allowed;
     }
   }
   span {

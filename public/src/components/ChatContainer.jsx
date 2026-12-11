@@ -1,10 +1,23 @@
 import React, { useState, useEffect, useRef } from "react";
 import styled from "styled-components";
+import { BiArrowBack } from "react-icons/bi";
 import ChatInput from "./ChatInput";
 import axios from "axios";
 import { sendMessageRoute, recieveMessageRoute } from "../utils/APIRoutes";
 
-export default function ChatContainer({ currentChat, socket }) {
+const formatTime = (isoString) => {
+  if (!isoString) return "";
+  const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+};
+
+export default function ChatContainer({
+  currentChat,
+  socket,
+  onlineUsers = [],
+  onBack,
+}) {
   const [messages, setMessages] = useState([]);
   const scrollRef = useRef();
   const [arrivalMessage, setArrivalMessage] = useState(null);
@@ -23,21 +36,11 @@ export default function ChatContainer({ currentChat, socket }) {
     fetchMessages();
   }, [currentChat]);
 
-  useEffect(() => {
-    const getCurrentChat = async () => {
-      if (currentChat) {
-        await JSON.parse(
-          localStorage.getItem(process.env.REACT_APP_LOCALHOST_KEY)
-        )._id;
-      }
-    };
-    getCurrentChat();
-  }, [currentChat]);
-
   const handleSendMsg = async (msg) => {
     const data = await JSON.parse(
       localStorage.getItem(process.env.REACT_APP_LOCALHOST_KEY)
     );
+    const createdAt = new Date().toISOString();
     socket.current.emit("send-msg", {
       to: currentChat._id,
       from: data._id,
@@ -49,18 +52,37 @@ export default function ChatContainer({ currentChat, socket }) {
       message: msg,
     });
 
-    const msgs = [...messages];
-    msgs.push({ fromSelf: true, message: msg });
-    setMessages(msgs);
+    setMessages((prev) => [
+      ...prev,
+      { fromSelf: true, message: msg, createdAt },
+    ]);
   };
 
   useEffect(() => {
-    if (socket.current) {
-      socket.current.on("msg-recieve", (msg) => {
-        setArrivalMessage({ fromSelf: false, message: msg });
-      });
-    }
-  }, [socket]);
+    const currentSocket = socket.current;
+    if (!currentSocket) return;
+    const handleReceive = (payload) => {
+      if (typeof payload === "string") {
+        setArrivalMessage({
+          fromSelf: false,
+          message: payload,
+          createdAt: new Date().toISOString(),
+        });
+        return;
+      }
+      if (payload.from === currentChat._id) {
+        setArrivalMessage({
+          fromSelf: false,
+          message: payload.msg,
+          createdAt: payload.createdAt || new Date().toISOString(),
+        });
+      }
+    };
+    currentSocket.on("msg-recieve", handleReceive);
+    return () => {
+      currentSocket.off("msg-recieve", handleReceive);
+    };
+  }, [socket, currentChat]);
 
   useEffect(() => {
     arrivalMessage && setMessages((prev) => [...prev, arrivalMessage]);
@@ -70,18 +92,34 @@ export default function ChatContainer({ currentChat, socket }) {
     scrollRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
+  const isOnline = onlineUsers.includes(currentChat._id);
+
   return (
     <Container>
       <div className="chat-header">
         <div className="user-details">
+          {onBack && (
+            <button
+              type="button"
+              className="back-btn"
+              onClick={onBack}
+              aria-label="Back to contacts"
+            >
+              <BiArrowBack />
+            </button>
+          )}
           <div className="avatar">
             <img
               src={`data:image/svg+xml;base64,${currentChat.avatarImage}`}
               alt=""
             />
+            {isOnline && <span className="online-dot" />}
           </div>
           <div className="username">
             <h3>{currentChat.username}</h3>
+            <span className="status-text">
+              {isOnline ? "Online" : "Offline"}
+            </span>
           </div>
         </div>
       </div>
@@ -96,6 +134,11 @@ export default function ChatContainer({ currentChat, socket }) {
               >
                 <div className="content">
                   <p>{message.message}</p>
+                  {message.createdAt && (
+                    <span className="timestamp">
+                      {formatTime(message.createdAt)}
+                    </span>
+                  )}
                 </div>
               </div>
             </div>
@@ -123,15 +166,46 @@ const Container = styled.div`
       display: flex;
       align-items: center;
       gap: 0.9rem;
+      .back-btn {
+        display: none;
+        background: transparent;
+        border: none;
+        color: #ebe7ff;
+        font-size: 1.4rem;
+        cursor: pointer;
+        padding: 0.25rem;
+        @media screen and (max-width: 719px) {
+          display: flex;
+          align-items: center;
+        }
+      }
       .avatar {
+        position: relative;
         img {
           height: 2.75rem;
         }
+        .online-dot {
+          position: absolute;
+          bottom: 2px;
+          right: 0;
+          width: 10px;
+          height: 10px;
+          border-radius: 50%;
+          background-color: #22c55e;
+          border: 2px solid #080420;
+        }
       }
       .username {
+        display: flex;
+        flex-direction: column;
+        gap: 0.1rem;
         h3 {
           color: white;
           font-size: 1.05rem;
+        }
+        .status-text {
+          font-size: 0.75rem;
+          color: #a6a6c8;
         }
       }
     }
@@ -157,11 +231,19 @@ const Container = styled.div`
       .content {
         max-width: 65%;
         overflow-wrap: break-word;
-        padding: 0.75rem 1.1rem;
+        padding: 0.7rem 1rem 0.5rem;
         font-size: 1rem;
         line-height: 1.4;
         border-radius: 1rem;
         color: #ebe7ff;
+        display: flex;
+        flex-direction: column;
+        gap: 0.25rem;
+        .timestamp {
+          font-size: 0.68rem;
+          opacity: 0.7;
+          align-self: flex-end;
+        }
         @media screen and (min-width: 720px) and (max-width: 1080px) {
           max-width: 75%;
         }

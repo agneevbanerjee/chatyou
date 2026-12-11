@@ -4,6 +4,8 @@ const mongoose = require("mongoose");
 const authRoutes = require("./routes/auth");
 const messageRoutes = require("./routes/messages");
 const https = require("https");
+const dns = require("dns");
+dns.setServers(["8.8.8.8", "1.1.1.1"]);
 const app = express();
 const socket = require("socket.io");
 require("dotenv").config();
@@ -25,6 +27,12 @@ mongoose
 
 app.use("/api/auth", authRoutes);
 app.use("/api/messages", messageRoutes);
+
+// Return JSON errors instead of default HTML error pages
+app.use((err, req, res, next) => {
+  console.error(err.message);
+  res.status(500).json({ status: false, msg: err.message || "Internal server error" });
+});
 
 // Proxy for multiavatar to avoid browser CORS issues
 app.get("/api/avatar/:id", (req, res) => {
@@ -53,12 +61,27 @@ io.on("connection", (socket) => {
   global.chatSocket = socket;
   socket.on("add-user", (userId) => {
     onlineUsers.set(userId, socket.id);
+    io.emit("online-users", Array.from(onlineUsers.keys()));
   });
 
   socket.on("send-msg", (data) => {
     const sendUserSocket = onlineUsers.get(data.to);
     if (sendUserSocket) {
-      socket.to(sendUserSocket).emit("msg-recieve", data.msg);
+      socket.to(sendUserSocket).emit("msg-recieve", {
+        msg: data.msg,
+        from: data.from,
+        createdAt: new Date().toISOString(),
+      });
+    }
+  });
+
+  socket.on("disconnect", () => {
+    for (const [userId, socketId] of onlineUsers.entries()) {
+      if (socketId === socket.id) {
+        onlineUsers.delete(userId);
+        io.emit("online-users", Array.from(onlineUsers.keys()));
+        break;
+      }
     }
   });
 });
