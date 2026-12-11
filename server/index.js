@@ -8,6 +8,7 @@ const dns = require("dns");
 dns.setServers(["8.8.8.8", "1.1.1.1"]);
 const app = express();
 const socket = require("socket.io");
+const { seedPersonas, getPersonaIds } = require("./services/aiPersonas");
 require("dotenv").config();
 
 app.use(cors());
@@ -18,8 +19,10 @@ mongoose
     useNewUrlParser: true,
     useUnifiedTopology: true,
   })
-  .then(() => {
+  .then(async () => {
     console.log("DB Connetion Successfull");
+    await seedPersonas();
+    io.emit("online-users", getOnlineUserIds());
   })
   .catch((err) => {
     console.log(err.message);
@@ -56,12 +59,18 @@ const io = socket(server, {
   },
 });
 
+global.io = io;
 global.onlineUsers = new Map();
+
+function getOnlineUserIds() {
+  return Array.from(new Set([...onlineUsers.keys(), ...getPersonaIds()]));
+}
+
 io.on("connection", (socket) => {
   global.chatSocket = socket;
   socket.on("add-user", (userId) => {
     onlineUsers.set(userId, socket.id);
-    io.emit("online-users", Array.from(onlineUsers.keys()));
+    io.emit("online-users", getOnlineUserIds());
   });
 
   socket.on("send-msg", (data) => {
@@ -79,7 +88,7 @@ io.on("connection", (socket) => {
     for (const [userId, socketId] of onlineUsers.entries()) {
       if (socketId === socket.id) {
         onlineUsers.delete(userId);
-        io.emit("online-users", Array.from(onlineUsers.keys()));
+        io.emit("online-users", getOnlineUserIds());
         break;
       }
     }

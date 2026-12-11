@@ -21,8 +21,10 @@ export default function ChatContainer({
   const [messages, setMessages] = useState([]);
   const scrollRef = useRef();
   const [arrivalMessage, setArrivalMessage] = useState(null);
+  const [isTyping, setIsTyping] = useState(false);
 
   useEffect(() => {
+    setIsTyping(false);
     const fetchMessages = async () => {
       const data = await JSON.parse(
         localStorage.getItem(process.env.REACT_APP_LOCALHOST_KEY)
@@ -71,16 +73,28 @@ export default function ChatContainer({
         return;
       }
       if (payload.from === currentChat._id) {
+        setIsTyping(false);
         setArrivalMessage({
+          _id: payload._id,
           fromSelf: false,
           message: payload.msg,
           createdAt: payload.createdAt || new Date().toISOString(),
         });
       }
     };
+    const handleTyping = ({ from }) => {
+      if (from === currentChat._id) setIsTyping(true);
+    };
+    const handleStopTyping = ({ from }) => {
+      if (from === currentChat._id) setIsTyping(false);
+    };
     currentSocket.on("msg-recieve", handleReceive);
+    currentSocket.on("typing", handleTyping);
+    currentSocket.on("stop-typing", handleStopTyping);
     return () => {
       currentSocket.off("msg-recieve", handleReceive);
+      currentSocket.off("typing", handleTyping);
+      currentSocket.off("stop-typing", handleStopTyping);
     };
   }, [socket, currentChat]);
 
@@ -90,7 +104,7 @@ export default function ChatContainer({
 
   useEffect(() => {
     scrollRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages]);
+  }, [messages, isTyping]);
 
   const isOnline = onlineUsers.includes(currentChat._id);
 
@@ -117,8 +131,8 @@ export default function ChatContainer({
           </div>
           <div className="username">
             <h3>{currentChat.username}</h3>
-            <span className="status-text">
-              {isOnline ? "Online" : "Offline"}
+            <span className={`status-text ${isTyping ? "typing" : ""}`}>
+              {isTyping ? "typing..." : isOnline ? "Online" : "Offline"}
             </span>
           </div>
         </div>
@@ -144,6 +158,15 @@ export default function ChatContainer({
             </div>
           );
         })}
+        {isTyping && (
+          <div ref={scrollRef} className="message recieved">
+            <div className="content typing-indicator">
+              <span />
+              <span />
+              <span />
+            </div>
+          </div>
+        )}
       </div>
       <ChatInput handleSendMsg={handleSendMsg} />
     </Container>
@@ -183,6 +206,9 @@ const Container = styled.div`
         position: relative;
         img {
           height: 2.75rem;
+          width: 2.75rem;
+          border-radius: 50%;
+          object-fit: cover;
         }
         .online-dot {
           position: absolute;
@@ -206,6 +232,10 @@ const Container = styled.div`
         .status-text {
           font-size: 0.75rem;
           color: #a6a6c8;
+          &.typing {
+            color: #9a86f3;
+            font-style: italic;
+          }
         }
       }
     }
@@ -263,6 +293,36 @@ const Container = styled.div`
         background-color: #ffffff1a;
         color: #ebe7ff;
         border-bottom-left-radius: 0.25rem;
+      }
+      .typing-indicator {
+        display: flex;
+        flex-direction: row;
+        align-items: center;
+        gap: 0.35rem;
+        padding: 0.85rem 1.1rem;
+        span {
+          width: 7px;
+          height: 7px;
+          border-radius: 50%;
+          background-color: #b8b8d1;
+          animation: typingBounce 1.2s infinite ease-in-out;
+          &:nth-child(2) {
+            animation-delay: 0.2s;
+          }
+          &:nth-child(3) {
+            animation-delay: 0.4s;
+          }
+        }
+      }
+    }
+    @keyframes typingBounce {
+      0%, 80%, 100% {
+        transform: translateY(0);
+        opacity: 0.45;
+      }
+      40% {
+        transform: translateY(-4px);
+        opacity: 1;
       }
     }
   }

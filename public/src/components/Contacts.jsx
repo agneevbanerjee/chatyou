@@ -197,6 +197,9 @@ const Container = styled.div`
         flex-shrink: 0;
         img {
           height: 2.75rem;
+          width: 2.75rem;
+          border-radius: 50%;
+          object-fit: cover;
         }
         .online-dot {
           position: absolute;
@@ -255,7 +258,10 @@ const Container = styled.div`
     .avatar {
       flex-shrink: 0;
       img {
-        height: 3rem;
+        height: 2.85rem;
+        width: 2.85rem;
+        border-radius: 50%;
+        object-fit: cover;
         max-inline-size: 100%;
       }
     }
